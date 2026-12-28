@@ -6,27 +6,37 @@
 <title>Morning Sit Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#2f6f5e">
+<meta name="theme-color" content="#6b47b8">
 <meta name="claude:search" content="A meditation tracker with a 30 minute timer. Rate how calm you feel before and after each morning sit, add a note, and see your last 14 sessions.">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f6f3ee;--card:#fff;--ink:#22302c;--mute:#66736f;--acc:#2f6f5e;--line:#ddd6cc}
-@media (prefers-color-scheme:dark){:root{--bg:#121816;--card:#1b2421;--ink:#e8eeeb;--mute:#9aa8a3;--acc:#6fc2a8;--line:#2e3a36}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:520px;margin:auto;padding:20px}
-section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
-h1{margin:8px 0 0;font-size:1.6rem}h2{margin:0 0 10px;font-size:1.05rem}p{margin:4px 0;color:var(--mute)}
-button{font:inherit;border-radius:10px;border:1px solid var(--acc);background:var(--acc);color:var(--card);padding:10px 16px;cursor:pointer}
-button.alt{background:none;color:var(--acc)}
-label{display:block;margin:12px 0 4px}
-input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;box-sizing:border-box;width:100%}
-input[type=range]{padding:0;accent-color:var(--acc)}
-#clock{font-size:3.4rem;text-align:center;font-variant-numeric:tabular-nums}
-.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-#chart{display:flex;align-items:flex-end;gap:4px;height:90px;margin:12px 0}
-#chart div{flex:1;max-width:28px;background:var(--acc);border-radius:4px 4px 0 0;min-height:3px}
+:root{--bg:#fff7ef;--sky:linear-gradient(180deg,#ffd9b8 0,#ffe9dc 220px,#fff7ef 460px);--card:#ffffffd9;--ink:#2b2140;--mute:#6f6585;--acc:#6b47b8;--btn:linear-gradient(135deg,#c2457a,#6b47b8);--line:#eadfee;--ring:#f07f5a}
+@media (prefers-color-scheme:dark){:root{--bg:#141022;--sky:linear-gradient(180deg,#3b2456 0,#241a3d 220px,#141022 460px);--card:#211a36e6;--ink:#f3eefc;--mute:#b0a6c8;--acc:#c3a6ff;--line:#382e55;--ring:#ffa57d}}
+body{margin:0;min-height:100vh;background:var(--sky) no-repeat,var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px 16px 40px}
+h1,h2,#clock,summary{font-family:Fraunces,Georgia,serif;font-weight:600}
+h1{margin:12px 0 4px;font-size:2.3rem;text-align:center}h1::before{content:"";display:block;width:64px;height:32px;margin:0 auto 6px;border-radius:64px 64px 0 0;background:linear-gradient(#ffb35c,#f0668a)}
+h2{margin:0 0 6px;font-size:1.25rem}p{margin:6px 0;color:var(--mute)}
+#login>p,#app>p{text-align:center}
+section{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;margin:16px 0;box-shadow:0 10px 30px #4a2a6a14}
+button{font:600 1rem system-ui,sans-serif;border-radius:999px;border:2px solid transparent;background:var(--btn);color:#fff;padding:11px 22px;cursor:pointer}
+button.alt{background:none;border-color:var(--line);color:var(--acc)}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+label{display:block;margin:16px 0 6px;font-weight:600}
+input,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:14px;padding:11px;box-sizing:border-box;width:100%}
+input[type=range]{padding:0;border:0;height:32px;accent-color:var(--ring)}
+#dial{width:min(240px,70vw);aspect-ratio:1;margin:0 auto 18px;border-radius:50%;background:conic-gradient(var(--ring) var(--p,0%),var(--line) 0);display:grid;place-items:center}
+#clock{width:88%;aspect-ratio:1;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:3.2rem;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.row+p{text-align:center;font-size:.85rem}
+#save{width:100%;margin:8px 0}
+#chart{display:flex;align-items:flex-end;gap:5px;height:90px;margin:14px 0}
+#chart div{flex:1;max-width:28px;background:var(--btn);border-radius:8px 8px 0 0;min-height:4px}
 #chart div.neg{opacity:.35}
-li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
-ul{list-style:none;padding:0;margin:0}li button{padding:2px 10px;align-self:center}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+li button{padding:3px 12px;align-self:center;font-size:.85rem}
+summary{cursor:pointer}
 </style>
 </head>
 <body>
@@ -46,7 +56,7 @@ ul{list-style:none;padding:0;margin:0}li button{padding:2px 10px;align-self:cent
 <p><b id="name"></b> · <button id="switch" class="alt" style="padding:4px 12px">Switch profile</button></p>
 <p>30 minutes of meditation. Shorter days count too.</p>
 <section>
-<div id="clock">30:00</div>
+<div id="dial"><div id="clock">30:00</div></div>
 <div class="row"><button id="go">Start</button><button id="reset" class="alt">Reset</button></div>
 <p>Keep this screen on if you want to hear the chime.</p>
 </section>
@@ -81,7 +91,7 @@ const $=i=>document.getElementById(i),F=["date","mins","before","after","note"];
 const d=new Date();$("date").value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 let left=1800,end=0,ac,col=null,rows={},local=false;
 function draw(){if(end){left=Math.max(0,Math.round((end-Date.now())/1000));if(!left){end=0;chime()}}
-$("clock").textContent=String(left/60|0).padStart(2,"0")+":"+String(left%60).padStart(2,"0");$("go").textContent=end?"Pause":"Start";$("bv").textContent=$("before").value;$("av").textContent=$("after").value}
+$("clock").textContent=String(left/60|0).padStart(2,"0")+":"+String(left%60).padStart(2,"0");$("go").textContent=end?"Pause":"Start";$("dial").style.setProperty("--p",(1800-left)/18+"%");$("bv").textContent=$("before").value;$("av").textContent=$("after").value}
 function chime(){if(!ac)return;[0,1.5,3].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.frequency.value=528;g.gain.setValueAtTime(.3,s);g.gain.exponentialRampToValueAtTime(.001,s+1.4);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+1.4)})}
 $("go").onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}if(end){draw();end=0}else{if(!left)left=1800;end=Date.now()+left*1000}draw()};
 $("reset").onclick=()=>{end=0;left=1800;draw()};
