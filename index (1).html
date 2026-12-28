@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morning Sit Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#2f6f5e">
+<meta name="claude:search" content="A meditation tracker with a 30 minute timer. Rate how calm you feel before and after each morning sit, add a note, and see your last 14 sessions.">
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--ink:#22302c;--mute:#66736f;--acc:#2f6f5e;--line:#ddd6cc}
+@media (prefers-color-scheme:dark){:root{--bg:#121816;--card:#1b2421;--ink:#e8eeeb;--mute:#9aa8a3;--acc:#6fc2a8;--line:#2e3a36}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+h1{margin:8px 0 0;font-size:1.6rem}h2{margin:0 0 10px;font-size:1.05rem}p{margin:4px 0;color:var(--mute)}
+button{font:inherit;border-radius:10px;border:1px solid var(--acc);background:var(--acc);color:var(--card);padding:10px 16px;cursor:pointer}
+button.alt{background:none;color:var(--acc)}
+label{display:block;margin:12px 0 4px}
+input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;box-sizing:border-box;width:100%}
+input[type=range]{padding:0;accent-color:var(--acc)}
+#clock{font-size:3.4rem;text-align:center;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#chart{display:flex;align-items:flex-end;gap:4px;height:90px;margin:12px 0}
+#chart div{flex:1;max-width:28px;background:var(--acc);border-radius:4px 4px 0 0;min-height:3px}
+#chart div.neg{opacity:.35}
+li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+ul{list-style:none;padding:0;margin:0}li button{padding:2px 10px;align-self:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Morning Sit</h1>
+<p>30 minutes of meditation. Shorter days count too.</p>
+<section>
+<h2>Profile</h2>
+<select id="who" aria-label="Profile" style="font:inherit;width:100%;padding:8px"></select>
+<label for="newname">New profile name</label><input id="newname" maxlength="40">
+<p><button id="add" class="alt">Add profile</button> <button id="drop" class="alt">Delete profile</button></p>
+<p><button id="exp" class="alt">Export backup</button></p>
+<label for="imp">Import backup into this profile</label><input type="file" id="imp" accept=".json,application/json">
+<p id="pmsg" role="status"></p>
+<p>Profiles keep records separate but are not private: anyone using this phone's browser can open them.</p>
+</section>
+<section>
+<div id="clock">30:00</div>
+<div class="row"><button id="go">Start</button><button id="reset" class="alt">Reset</button></div>
+<p>Keep this screen on if you want to hear the chime.</p>
+</section>
+<section>
+<h2>Log today's sit</h2>
+<label for="date">Date</label><input type="date" id="date">
+<label for="mins">Minutes</label><input type="number" id="mins" min="1" max="240" value="30">
+<label for="before">Calm before: <b id="bv">5</b>/10</label><input type="range" id="before" min="1" max="10" value="5">
+<label for="after">Calm after: <b id="av">5</b>/10</label><input type="range" id="after" min="1" max="10" value="5">
+<label for="note">Note (optional)</label><textarea id="note" rows="2" maxlength="500"></textarea>
+<p><button id="save">Save sit</button> <span id="msg" role="status">Loading…</span></p>
+</section>
+<section>
+<h2>Progress</h2>
+<p id="sum">No sits yet.</p>
+<div id="chart" aria-label="Change in calm, last 14 sits"></div>
+<ul id="list"></ul>
+</section>
+</main>
+<script>
+const $=i=>document.getElementById(i),F=["date","mins","before","after","note"];
+const d=new Date();$("date").value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let left=1800,end=0,ac,col=null,rows={},local=false;
+function draw(){if(end){left=Math.max(0,Math.round((end-Date.now())/1000));if(!left){end=0;chime()}}
+$("clock").textContent=String(left/60|0).padStart(2,"0")+":"+String(left%60).padStart(2,"0");$("go").textContent=end?"Pause":"Start";$("bv").textContent=$("before").value;$("av").textContent=$("after").value}
+function chime(){if(!ac)return;[0,1.5,3].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.frequency.value=528;g.gain.setValueAtTime(.3,s);g.gain.exponentialRampToValueAtTime(.001,s+1.4);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+1.4)})}
+$("go").onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}if(end){draw();end=0}else{if(!left)left=1800;end=Date.now()+left*1000}draw()};
+$("reset").onclick=()=>{end=0;left=1800;draw()};
+$("before").oninput=$("after").oninput=draw;
+setInterval(draw,500);
+let lock;
+async function awake(){try{if(end&&document.visibilityState==="visible"){if(!lock||lock.released)lock=await navigator.wakeLock.request("screen")}else if(lock){await lock.release();lock=null}}catch(e){}}
+setInterval(awake,1000);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+function render(){const a=Object.entries(rows).sort((x,y)=>x[1].date.localeCompare(y[1].date)||x[0].localeCompare(y[0])),last=a.slice(-14);
+const ch=r=>r.after-r.before;
+$("sum").textContent=a.length?`${a.length} sit${a.length>1?"s":""} logged. Average change in calm over the last ${last.length}: ${(last.reduce((s,[,r])=>s+ch(r),0)/last.length).toFixed(1)}. Faded bars are days calm went down or stayed flat.`:"No sits yet.";
+$("chart").replaceChildren(...last.map(([,r])=>{const b=document.createElement("div");b.style.height=Math.abs(ch(r))/9*100+"%";if(ch(r)<=0)b.className="neg";b.title=r.date+": "+ch(r);return b}));
+$("list").replaceChildren(...a.reverse().map(([k,r])=>{const li=document.createElement("li"),s=document.createElement("span"),x=document.createElement("button");s.textContent=`${r.date} · ${r.mins} min · ${r.before} → ${r.after}${r.note?" · "+r.note:""}`;x.textContent="Delete";x.className="alt";
+x.onclick=async()=>{if(x.textContent==="Delete"){x.textContent="Confirm";return}try{if(local){delete rows[k];keep();render()}else await col.doc(k).delete()}catch(e){$("msg").textContent="Couldn't delete. Try again."}};li.append(s,x);return li}))}
+let people=[],cur="";
+function get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}}
+function put(k,v){localStorage.setItem(k,JSON.stringify(v))}
+function keep(){put("sits:"+cur,rows)}
+function show(){$("who").replaceChildren(...people.map(p=>new Option(p.name,p.id,false,p.id===cur)));rows=get("sits:"+cur,{});$("drop").textContent="Delete profile";render()}
+function say(t){$("pmsg").textContent=t}
+function select(id){cur=id;$("note").value="";$("msg").textContent="";say("");try{put("current",cur)}catch(e){}show()}
+$("who").onchange=()=>select($("who").value);
+$("add").onclick=()=>{const name=$("newname").value.trim();if(!name)return say("Type a name first.");const p={id:"p"+Date.now(),name};try{put("profiles",[...people,p])}catch(e){return say("Couldn't save the profile.")}people.push(p);$("newname").value="";select(p.id)};
+$("drop").onclick=()=>{if(people.length<2)return say("Keep at least one profile.");const b=$("drop");if(b.textContent==="Delete profile"){b.textContent="Confirm: erase all its sits";return}try{const rest=people.filter(p=>p.id!==cur);put("profiles",rest);localStorage.removeItem("sits:"+cur);people=rest;select(people[0].id)}catch(e){say("Couldn't delete.")}};
+$("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"morning-sit",sits:rows},null,1)],{type:"application/json"}));a.download="morning-sit-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("imp").onchange=async()=>{const f=$("imp").files[0];if(!f)return;const into=cur;try{const j=JSON.parse(await f.text());if(into!==cur)return;const ok={};for(const [k,r] of Object.entries(j.sits)){const n=v=>Number.isFinite(v)&&v>=1&&v<=10;if(/^s\d+$/.test(k)&&r&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&r.mins>0&&n(r.before)&&n(r.after))ok[k]={date:r.date,mins:+r.mins,before:r.before,after:r.after,note:String(r.note||"").slice(0,500)}}const merged={...rows,...ok};put("sits:"+cur,merged);rows=merged;render();say("Imported "+Object.keys(ok).length+" sits.")}catch(e){say("That file couldn't be imported.")}$("imp").value=""};
+function useLocal(){local=true;people=get("profiles",[]);
+if(!people.length){people=[{id:"p1",name:"Me"}];try{put("sits:p1",get("sits",{}));put("profiles",people)}catch(e){}}
+cur=get("current","");if(!people.some(p=>p.id===cur))cur=people[0].id;$("msg").textContent="Saving on this device only.";show()}
+$("save").onclick=async()=>{if(!local&&!col){$("msg").textContent="Still loading, try again shortly.";return}
+const r={date:$("date").value,mins:+$("mins").value,before:+$("before").value,after:+$("after").value,note:$("note").value.trim()};
+if(!r.date||!(r.mins>0)){$("msg").textContent="Add a date and minutes.";return}
+const k="s"+Date.now();
+try{if(local){rows[k]=r;keep();render()}else await col.doc(k).set(r);$("note").value="";$("msg").textContent="Saved."}catch(e){$("msg").textContent="Couldn't save. Your entry is still here."}};
+(async()=>{try{const db=await window.claude?.use("db"),user=await window.claude?.use("user"),id=user&&await user.id();if(!db||!id)return useLocal();
+col=db.collection("data/users/"+id);col.onSnapshot(q=>{rows={};q.docs.forEach(s=>rows[s.id]=s.data());if($("msg").textContent==="Loading…")$("msg").textContent="";render()},()=>{$("msg").textContent="Couldn't load your history. Reload to retry."})}catch(e){useLocal()}})();
+const h=window.claude?.hot;
+h?.snapshot(()=>({v:F.map(i=>$(i).value),left,end}));
+const boot=s=>{if(s&&s.v){F.forEach((i,n)=>$(i).value=s.v[n]);left=s.left;end=s.end}draw()};
+h?.ready?h.ready(boot):boot(h?.data);
+</script>
+</body>
+</html>
