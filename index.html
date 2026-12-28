@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Morning Sit Tracker</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png?v=2">
 <meta name="theme-color" content="#6b47b8">
 <meta name="claude:search" content="A meditation tracker with a 30 minute timer. Rate how calm you feel before and after each morning sit, add a note, and see your last 14 sessions.">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;600&display=swap" rel="stylesheet">
@@ -24,7 +24,7 @@ button.alt{background:none;border-color:var(--line);color:var(--acc)}
 button:active{transform:scale(.97)}
 :focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 label{display:block;margin:16px 0 6px;font-weight:600}
-input,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:14px;padding:11px;box-sizing:border-box;width:100%}
+input,textarea,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:14px;padding:11px;box-sizing:border-box;width:100%}
 input[type=range]{padding:0;border:0;height:32px;accent-color:var(--ring)}
 #dial{width:min(240px,70vw);aspect-ratio:1;margin:0 auto 18px;border-radius:50%;background:conic-gradient(var(--ring) var(--p,0%),var(--line) 0);display:grid;place-items:center}
 #clock{width:88%;aspect-ratio:1;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:3.2rem;font-variant-numeric:tabular-nums}
@@ -48,17 +48,24 @@ summary{cursor:pointer}
 <div id="people"></div>
 <label for="newname">New profile name</label><input id="newname" maxlength="40">
 <p><button id="add">Add profile</button></p>
+<div id="unlock" hidden>
+<label for="pin">PIN for <span id="pinfor"></span></label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
+<p><button id="enter">Unlock</button> <button id="forgot" class="alt">Forgot PIN</button></p>
+</div>
 <p id="lmsg" role="status"></p>
-<p>Profiles are not private: anyone using this phone's browser can open them.</p>
+<p>A PIN stops casual snooping. It does not encrypt your records.</p>
 </section>
 </div>
 <div id="app" hidden>
 <p><b id="name"></b> · <button id="switch" class="alt" style="padding:4px 12px">Switch profile</button></p>
-<p>30 minutes of meditation. Shorter days count too.</p>
+<p id="streak"></p>
 <section>
+<label for="len">Sit length</label><select id="len"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30" selected>30 minutes</option></select><p></p>
 <div id="dial"><div id="clock">30:00</div></div>
 <div class="row"><button id="go">Start</button><button id="reset" class="alt">Reset</button></div>
 <p>Keep this screen on if you want to hear the chime.</p>
+<label for="track">Soundtrack</label><select id="track"><option value="">Silence</option><option value="rain">Rain</option><option value="ocean">Ocean waves</option><option value="drone">Soft drone</option></select>
+<label for="vol">Volume</label><input type="range" id="vol" min="0" max="100" value="40">
 </section>
 <section>
 <h2>Log today's sit</h2>
@@ -77,7 +84,10 @@ summary{cursor:pointer}
 </section>
 <section>
 <details>
-<summary>Backup and profile settings</summary>
+<summary>Lock, backup and profile settings</summary>
+<label for="newpin">New PIN (4 to 12 digits)</label><input id="newpin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
+<p><button id="setpin">Set PIN</button> <button id="nopin" class="alt">Remove PIN</button></p>
+<p>Backup files are not locked, so keep them somewhere safe.</p>
 <p><button id="exp" class="alt">Export backup</button></p>
 <label for="imp">Import backup into this profile</label><input type="file" id="imp" accept=".json,application/json">
 <p><button id="drop" class="alt">Delete profile</button></p>
@@ -89,12 +99,23 @@ summary{cursor:pointer}
 <script>
 const $=i=>document.getElementById(i),F=["date","mins","before","after","note"];
 const d=new Date();$("date").value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-let left=1800,end=0,ac,col=null,rows={},local=false;
+let len=1800,playing=null,left=1800,end=0,ac,col=null,rows={},local=false;
 function draw(){if(end){left=Math.max(0,Math.round((end-Date.now())/1000));if(!left){end=0;chime()}}
-$("clock").textContent=String(left/60|0).padStart(2,"0")+":"+String(left%60).padStart(2,"0");$("go").textContent=end?"Pause":"Start";$("dial").style.setProperty("--p",(1800-left)/18+"%");$("bv").textContent=$("before").value;$("av").textContent=$("after").value}
+$("clock").textContent=String(left/60|0).padStart(2,"0")+":"+String(left%60).padStart(2,"0");$("go").textContent=end?"Pause":"Start";$("dial").style.setProperty("--p",(len-left)/len*100+"%");sync();$("bv").textContent=$("before").value;$("av").textContent=$("after").value}
 function chime(){if(!ac)return;[0,1.5,3].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.frequency.value=528;g.gain.setValueAtTime(.3,s);g.gain.exponentialRampToValueAtTime(.001,s+1.4);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+1.4)})}
-$("go").onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}if(end){draw();end=0}else{if(!left)left=1800;end=Date.now()+left*1000}draw()};
-$("reset").onclick=()=>{end=0;left=1800;draw()};
+$("go").onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}if(end){draw();end=0}else{if(!left)left=len;end=Date.now()+left*1000}draw()};
+$("reset").onclick=()=>{end=0;left=len;draw()};
+$("len").onchange=()=>{len=left=$("len").value*60;end=0;$("mins").value=len/60;draw()};
+function sync(){const want=end&&ac?$("track").value:"";if((playing?.name||"")===want)return;if(playing){playing.nodes.forEach(n=>n.stop());playing.out.disconnect();playing=null}if(!want)return;
+const out=ac.createGain(),nodes=[];out.gain.value=$("vol").value/100;out.connect(ac.destination);
+const osc=(f,level,to)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=level;o.connect(g).connect(to);o.start();nodes.push(o)};
+if(want==="drone"){osc(110,.12,out);osc(165,.07,out);osc(220.5,.04,out)}else{
+const buf=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+const src=ac.createBufferSource(),lp=ac.createBiquadFilter(),g=ac.createGain();src.buffer=buf;src.loop=true;lp.frequency.value=want==="rain"?3500:500;g.gain.value=want==="rain"?.12:.3;src.connect(lp).connect(g).connect(out);src.start();nodes.push(src);
+if(want==="ocean")osc(.1,.22,g.gain)}
+playing={name:want,out,nodes}}
+$("track").onchange=sync;
+$("vol").oninput=()=>{if(playing)playing.out.gain.value=$("vol").value/100};
 $("before").oninput=$("after").oninput=draw;
 setInterval(draw,500);
 let lock;
@@ -103,6 +124,8 @@ setInterval(awake,1000);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 function render(){const a=Object.entries(rows).sort((x,y)=>x[1].date.localeCompare(y[1].date)||x[0].localeCompare(y[0])),last=a.slice(-14);
 const ch=r=>r.after-r.before;
+const iso=t=>new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10),days=new Set(a.map(([,r])=>r.date)),t=new Date();if(!days.has(iso(t)))t.setDate(t.getDate()-1);let run=0;while(days.has(iso(t))){run++;t.setDate(t.getDate()-1)}
+$("streak").textContent=run?`${run} day streak`:"Start your streak today.";
 $("sum").textContent=a.length?`${a.length} sit${a.length>1?"s":""} logged. Average change in calm over the last ${last.length}: ${(last.reduce((s,[,r])=>s+ch(r),0)/last.length).toFixed(1)}. Faded bars are days calm went down or stayed flat.`:"No sits yet.";
 $("chart").replaceChildren(...last.map(([,r])=>{const b=document.createElement("div");b.style.height=Math.abs(ch(r))/9*100+"%";if(ch(r)<=0)b.className="neg";b.title=r.date+": "+ch(r);return b}));
 $("list").replaceChildren(...a.reverse().map(([k,r])=>{const li=document.createElement("li"),s=document.createElement("span"),x=document.createElement("button");s.textContent=`${r.date} · ${r.mins} min · ${r.before} → ${r.after}${r.note?" · "+r.note:""}`;x.textContent="Delete";x.className="alt";
@@ -111,12 +134,22 @@ let people=[],cur="";
 function get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}}
 function put(k,v){localStorage.setItem(k,JSON.stringify(v))}
 function keep(){put("sits:"+cur,rows)}
-function show(){$("people").replaceChildren(...people.map(p=>{const b=document.createElement("button");b.textContent=p.name;b.className="alt";b.style.cssText="display:block;width:100%;margin-bottom:8px;overflow-wrap:anywhere";b.onclick=()=>select(p.id);return b}))}
+function show(){$("people").replaceChildren(...people.map(p=>{const b=document.createElement("button");b.textContent=p.name;b.className="alt";b.style.cssText="display:block;width:100%;margin-bottom:8px;overflow-wrap:anywhere";b.onclick=()=>ask(p.id);if(p.hash)b.textContent="🔒 "+p.name;return b}))}
 function say(t){$("pmsg").textContent=t}
 function screen(inApp){$("login").hidden=inApp;$("app").hidden=!inApp;$("drop").textContent="Delete profile";$("lmsg").textContent="";say("");scrollTo(0,0)}
-function fresh(){end=0;left=1800;$("note").value="";$("before").value=$("after").value=5;$("mins").value=30;$("date").value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);draw()}
-function select(id){cur=id;fresh();rows=get("sits:"+cur,{});$("name").textContent=people.find(p=>p.id===cur).name;$("msg").textContent="Saving on this device only.";screen(true);render()}
-$("switch").onclick=()=>{fresh();cur="";rows={};show();screen(false)};
+function fresh(){end=0;left=len;$("note").value="";$("before").value=$("after").value=5;$("mins").value=len/60;$("date").value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);draw()}
+let want="";
+async function hash(pin,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);return Array.from(new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(salt),iterations:100000},k,256))).join(".")}
+function hide(){want="";$("unlock").hidden=true;$("pin").value="";$("newpin").value="";$("forgot").textContent="Forgot PIN"}
+function ask(id){const p=people.find(p=>p.id===id);hide();$("lmsg").textContent="";if(!p.hash)return select(id);want=id;$("pinfor").textContent=p.name;$("unlock").hidden=false;$("pin").focus()}
+$("enter").onclick=async()=>{const id=want,p=people.find(p=>p.id===id);if(!p)return;const h=await hash($("pin").value,p.salt);if(want!==id)return;if(h===p.hash)select(id);else{$("lmsg").textContent="Wrong PIN.";$("pin").value=""}};
+$("pin").onkeydown=e=>{if(e.key==="Enter")$("enter").click()};
+$("forgot").onclick=()=>{const b=$("forgot");if(b.textContent==="Forgot PIN"){b.textContent="Confirm: erase this profile";$("lmsg").textContent="A PIN can't be recovered. You can only erase the profile.";return}try{const rest=people.filter(p=>p.id!==want);if(!rest.length)rest.push({id:"p"+Date.now(),name:"Me"});put("profiles",rest);localStorage.removeItem("sits:"+want);people=rest;hide();show();$("lmsg").textContent="Profile erased."}catch(e){$("lmsg").textContent="Couldn't erase it."}};
+async function setPin(pin){const p=people.find(p=>p.id===cur);if(pin===null){delete p.hash;delete p.salt}else{const salt=String(crypto.getRandomValues(new Uint32Array(2)));const h=await hash(pin,salt);p.salt=salt;p.hash=h}try{put("profiles",people);say(pin===null?"PIN removed.":"PIN set.")}catch(e){say("Couldn't save the PIN.")}$("newpin").value="";show()}
+$("setpin").onclick=()=>{const v=$("newpin").value;if(!/^\d{4,12}$/.test(v))return say("Use 4 to 12 digits.");setPin(v)};
+$("nopin").onclick=()=>setPin(null);
+function select(id){hide();cur=id;fresh();rows=get("sits:"+cur,{});$("name").textContent=people.find(p=>p.id===cur).name;$("msg").textContent="Saving on this device only.";screen(true);render()}
+$("switch").onclick=()=>{hide();fresh();cur="";rows={};show();screen(false)};
 $("add").onclick=()=>{const name=$("newname").value.trim();if(!name){$("lmsg").textContent="Type a name first.";return}const p={id:"p"+Date.now(),name};try{put("profiles",[...people,p])}catch(e){$("lmsg").textContent="Couldn't save the profile.";return}people.push(p);$("newname").value="";select(p.id)};
 $("drop").onclick=()=>{if(people.length<2)return say("Keep at least one profile.");const b=$("drop");if(b.textContent==="Delete profile"){b.textContent="Confirm: erase all its sits";return}try{const rest=people.filter(p=>p.id!==cur);put("profiles",rest);localStorage.removeItem("sits:"+cur);people=rest;$("switch").onclick()}catch(e){say("Couldn't delete.")}};
 $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"morning-sit",sits:rows},null,1)],{type:"application/json"}));a.download="morning-sit-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
