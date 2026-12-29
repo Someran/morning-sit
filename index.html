@@ -51,6 +51,10 @@ summary{cursor:pointer}
 <div id="unlock" hidden>
 <label for="pin">PIN for <span id="pinfor"></span></label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
 <p><button id="enter">Unlock</button> <button id="forgot" class="alt">Forgot PIN</button></p>
+<div id="recover" hidden>
+<label for="code">Recovery code</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="20">
+<p><button id="usecode">Reset PIN with code</button> <button id="erase" class="alt">Erase profile</button></p>
+</div>
 </div>
 <p id="lmsg" role="status"></p>
 <p>A PIN stops casual snooping. It does not encrypt your records.</p>
@@ -85,8 +89,10 @@ summary{cursor:pointer}
 <section>
 <details>
 <summary>Lock, backup and profile settings</summary>
+<div id="oldwrap" hidden><label for="oldpin">Current PIN</label><input id="oldpin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></div>
 <label for="newpin">New PIN (4 to 12 digits)</label><input id="newpin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
 <p><button id="setpin">Set PIN</button> <button id="nopin" class="alt">Remove PIN</button></p>
+<p id="codebox" role="status" style="font-weight:600;user-select:all"></p>
 <p>Backup files are not locked, so keep them somewhere safe.</p>
 <p><button id="exp" class="alt">Export backup</button></p>
 <label for="imp">Import backup into this profile</label><input type="file" id="imp" accept=".json,application/json">
@@ -140,18 +146,22 @@ function screen(inApp){$("login").hidden=inApp;$("app").hidden=!inApp;$("drop").
 function fresh(){end=0;left=len;$("note").value="";$("before").value=$("after").value=5;$("mins").value=len/60;$("date").value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);draw()}
 let want="";
 async function hash(pin,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);return Array.from(new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(salt),iterations:100000},k,256))).join(".")}
-function hide(){want="";$("unlock").hidden=true;$("pin").value="";$("newpin").value="";$("forgot").textContent="Forgot PIN"}
+function hide(){want="";$("unlock").hidden=true;$("pin").value="";$("newpin").value="";$("oldpin").value="";$("recover").hidden=true;$("code").value="";$("codebox").textContent="";$("erase").textContent="Erase profile"}
 function ask(id){const p=people.find(p=>p.id===id);hide();$("lmsg").textContent="";if(!p.hash)return select(id);want=id;$("pinfor").textContent=p.name;$("unlock").hidden=false;$("pin").focus()}
 $("enter").onclick=async()=>{const id=want,p=people.find(p=>p.id===id);if(!p)return;const h=await hash($("pin").value,p.salt);if(want!==id)return;if(h===p.hash)select(id);else{$("lmsg").textContent="Wrong PIN.";$("pin").value=""}};
 $("pin").onkeydown=e=>{if(e.key==="Enter")$("enter").click()};
-$("forgot").onclick=()=>{const b=$("forgot");if(b.textContent==="Forgot PIN"){b.textContent="Confirm: erase this profile";$("lmsg").textContent="A PIN can't be recovered. You can only erase the profile.";return}try{const rest=people.filter(p=>p.id!==want);if(!rest.length)rest.push({id:"p"+Date.now(),name:"Me"});put("profiles",rest);localStorage.removeItem("sits:"+want);people=rest;hide();show();$("lmsg").textContent="Profile erased."}catch(e){$("lmsg").textContent="Couldn't erase it."}};
-async function setPin(pin){const p=people.find(p=>p.id===cur);if(pin===null){delete p.hash;delete p.salt}else{const salt=String(crypto.getRandomValues(new Uint32Array(2)));const h=await hash(pin,salt);p.salt=salt;p.hash=h}try{put("profiles",people);say(pin===null?"PIN removed.":"PIN set.")}catch(e){say("Couldn't save the PIN.")}$("newpin").value="";show()}
-$("setpin").onclick=()=>{const v=$("newpin").value;if(!/^\d{4,12}$/.test(v))return say("Use 4 to 12 digits.");setPin(v)};
-$("nopin").onclick=()=>setPin(null);
-function select(id){hide();cur=id;fresh();rows=get("sits:"+cur,{});$("name").textContent=people.find(p=>p.id===cur).name;$("msg").textContent="Saving on this device only.";screen(true);render()}
+const clean=c=>c.toUpperCase().replace(/[^A-Z0-9]/g,"");
+$("forgot").onclick=()=>{$("recover").hidden=false;$("lmsg").textContent="Enter your recovery code. Without it, you can only erase the profile."};
+$("usecode").onclick=async()=>{const id=want,p=people.find(p=>p.id===id);if(!p)return;if(!p.rhash){$("lmsg").textContent="This PIN was set before recovery codes existed.";return}const h=await hash(clean($("code").value),p.salt);if(want!==id)return;if(h!==p.rhash){$("lmsg").textContent="That code doesn't match.";return}delete p.hash;delete p.salt;delete p.rhash;try{put("profiles",people)}catch(e){$("lmsg").textContent="Couldn't reset the PIN.";return}show();select(id);document.querySelector("details").open=true;say("PIN removed. Set a new one to lock this profile again.")};
+$("erase").onclick=()=>{const b=$("erase");if(b.textContent==="Erase profile"){b.textContent="Confirm: erase all its sits";return}try{const rest=people.filter(p=>p.id!==want);if(!rest.length)rest.push({id:"p"+Date.now(),name:"Me"});put("profiles",rest);localStorage.removeItem("sits:"+want);people=rest;hide();show();$("lmsg").textContent="Profile erased."}catch(e){$("lmsg").textContent="Couldn't erase it."}};
+async function allowed(){const p=people.find(p=>p.id===cur);if(!p.hash)return true;const id=cur,h=await hash($("oldpin").value,p.salt);if(cur!==id)return false;if(h===p.hash)return true;say($("oldpin").value?"Current PIN is wrong.":"Enter your current PIN first.");$("oldpin").value="";return false}
+async function setPin(pin){const p=people.find(p=>p.id===cur);if(pin===null){delete p.hash;delete p.salt;delete p.rhash;$("codebox").textContent=""}else{const salt=String(crypto.getRandomValues(new Uint32Array(2)));const h=await hash(pin,salt);const A="ABCDEFGHJKMNPQRSTUVWXYZ23456789",code=Array.from(crypto.getRandomValues(new Uint32Array(12)),n=>A[n%A.length]).join("").match(/.{4}/g).join("-");const r=await hash(clean(code),salt);p.salt=salt;p.hash=h;p.rhash=r;$("codebox").textContent="Recovery code: "+code+". Write it down now. It won't be shown again."}try{put("profiles",people);say(pin===null?"PIN removed.":"PIN set.")}catch(e){say("Couldn't save the PIN.")}$("newpin").value="";$("oldpin").value="";$("oldwrap").hidden=!p.hash;show()}
+$("setpin").onclick=async()=>{const v=$("newpin").value;if(!/^\d{4,12}$/.test(v))return say("Use 4 to 12 digits.");if(await allowed())setPin(v)};
+$("nopin").onclick=async()=>{if(await allowed())setPin(null)};
+function select(id){hide();cur=id;fresh();rows=get("sits:"+cur,{});$("name").textContent=people.find(p=>p.id===cur).name;$("oldwrap").hidden=!people.find(p=>p.id===cur).hash;$("msg").textContent="Saving on this device only.";screen(true);render()}
 $("switch").onclick=()=>{hide();fresh();cur="";rows={};show();screen(false)};
 $("add").onclick=()=>{const name=$("newname").value.trim();if(!name){$("lmsg").textContent="Type a name first.";return}const p={id:"p"+Date.now(),name};try{put("profiles",[...people,p])}catch(e){$("lmsg").textContent="Couldn't save the profile.";return}people.push(p);$("newname").value="";select(p.id)};
-$("drop").onclick=()=>{if(people.length<2)return say("Keep at least one profile.");const b=$("drop");if(b.textContent==="Delete profile"){b.textContent="Confirm: erase all its sits";return}try{const rest=people.filter(p=>p.id!==cur);put("profiles",rest);localStorage.removeItem("sits:"+cur);people=rest;$("switch").onclick()}catch(e){say("Couldn't delete.")}};
+$("drop").onclick=async()=>{if(people.length<2)return say("Keep at least one profile.");const b=$("drop");if(b.textContent==="Delete profile"){b.textContent="Confirm: erase all its sits";return}if(!await allowed())return;try{const rest=people.filter(p=>p.id!==cur);put("profiles",rest);localStorage.removeItem("sits:"+cur);people=rest;$("switch").onclick()}catch(e){say("Couldn't delete.")}};
 $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"morning-sit",sits:rows},null,1)],{type:"application/json"}));a.download="morning-sit-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $("imp").onchange=async()=>{const f=$("imp").files[0];if(!f)return;const into=cur;try{const j=JSON.parse(await f.text());if(into!==cur)return;const ok={};for(const [k,r] of Object.entries(j.sits)){const n=v=>Number.isFinite(v)&&v>=1&&v<=10;if(/^s\d+$/.test(k)&&r&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&r.mins>0&&n(r.before)&&n(r.after))ok[k]={date:r.date,mins:+r.mins,before:r.before,after:r.after,note:String(r.note||"").slice(0,500)}}const merged={...rows,...ok};put("sits:"+cur,merged);rows=merged;render();say("Imported "+Object.keys(ok).length+" sits.")}catch(e){say("That file couldn't be imported.")}$("imp").value=""};
 function useLocal(){local=true;people=get("profiles",[]);
